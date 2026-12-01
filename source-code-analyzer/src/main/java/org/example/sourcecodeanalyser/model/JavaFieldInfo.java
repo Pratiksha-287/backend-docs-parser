@@ -7,7 +7,6 @@ public class JavaFieldInfo {
 
     private String fieldName;
     private String fieldType;
-    private String accessModifier;
     private List<String> annotations;
     private List<String> modifiers;
     private int startLine;
@@ -16,7 +15,6 @@ public class JavaFieldInfo {
     public JavaFieldInfo(
             String fieldName,
             String fieldType,
-            String accessModifier,
             List<String> annotations,
             List<String> modifiers,
             int startLine,
@@ -24,11 +22,10 @@ public class JavaFieldInfo {
 
         this.fieldName = fieldName;
         this.fieldType = fieldType;
-        this.accessModifier = accessModifier;
         this.annotations = annotations;
         this.modifiers = modifiers;
-        this.startLine=startLine;
-        this.endLine=endLine;
+        this.startLine = startLine;
+        this.endLine = endLine;
     }
 
     public String getFieldName() {
@@ -39,10 +36,6 @@ public class JavaFieldInfo {
         return fieldType;
     }
 
-    public String getAccessModifier() {
-        return accessModifier;
-    }
-
     public List<String> getAnnotations() {
         return annotations;
     }
@@ -51,11 +44,11 @@ public class JavaFieldInfo {
         return modifiers;
     }
 
-    public int getStartLine(){
+    public int getStartLine() {
         return startLine;
     }
 
-    public int getEndLine(){
+    public int getEndLine() {
         return endLine;
     }
 }

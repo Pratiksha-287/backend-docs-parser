@@ -13,6 +13,8 @@ import org.example.sourcecodeanalyser.model.JavaFieldInfo;
 import org.example.sourcecodeanalyser.model.JavaImportInfo;
 import org.example.sourcecodeanalyser.model.JavaMethodInfo;
 import org.example.sourcecodeanalyser.model.JavaRelationshipInfo;
+import org.example.sourcecodeanalyser.model.FileAnalysisMetadata;
+import org.example.sourcecodeanalyser.model.SourceLocation;
 
 import org.springframework.stereotype.Component;
 
@@ -26,15 +28,14 @@ public class JavaClassAnalyzer {
 
     private final DependencyExtractor dependencyExtractor;
 
-    public JavaClassAnalyzer(
-            DependencyExtractor dependencyExtractor) {
-
+    public JavaClassAnalyzer(DependencyExtractor dependencyExtractor) {
         this.dependencyExtractor = dependencyExtractor;
     }
 
     public List<JavaClassInfo> analyze(
             CompilationUnit compilationUnit,
             Path javaFile,
+            FileAnalysisMetadata fileMetadata,
             Set<String> projectTypes) {
 
         List<JavaClassInfo> classInfos = new ArrayList<>();
@@ -44,7 +45,6 @@ public class JavaClassAnalyzer {
                         packageDeclaration.getNameAsString())
                 .orElse("");
 
-        // Extract import statements.
         List<JavaImportInfo> imports = new ArrayList<>();
 
         for (ImportDeclaration importDeclaration :
@@ -57,18 +57,15 @@ public class JavaClassAnalyzer {
             ));
         }
 
-        // Analyze each top-level type.
         for (TypeDeclaration<?> type : compilationUnit.getTypes()) {
 
             String classType = determineClassType(type);
 
-            // Extract class-level annotations.
             List<String> annotations = type.getAnnotations()
                     .stream()
                     .map(annotation -> annotation.getNameAsString())
                     .toList();
 
-            // Extract methods.
             List<JavaMethodInfo> methods = new ArrayList<>();
 
             for (MethodDeclaration method : type.getMethods()) {
@@ -80,15 +77,10 @@ public class JavaClassAnalyzer {
                                         + " " + parameter.getNameAsString())
                         .toList();
 
-                List<String> methodAnnotations =
-                        method.getAnnotations()
-                                .stream()
-                                .map(annotation ->
-                                        annotation.getNameAsString())
-                                .toList();
-
-                String methodAccessModifier =
-                        method.getAccessSpecifier().asString();
+                List<String> methodAnnotations = method.getAnnotations()
+                        .stream()
+                        .map(annotation -> annotation.getNameAsString())
+                        .toList();
 
                 List<String> methodModifiers = method.getModifiers()
                         .stream()
@@ -108,27 +100,20 @@ public class JavaClassAnalyzer {
                         method.getTypeAsString(),
                         parameters,
                         methodAnnotations,
-                        methodAccessModifier,
                         methodModifiers,
                         methodStartLine,
                         methodEndLine
                 ));
             }
 
-            // Extract fields.
             List<JavaFieldInfo> fields = new ArrayList<>();
 
             for (FieldDeclaration field : type.getFields()) {
 
-                String accessModifier =
-                        field.getAccessSpecifier().asString();
-
-                List<String> fieldAnnotations =
-                        field.getAnnotations()
-                                .stream()
-                                .map(annotation ->
-                                        annotation.getNameAsString())
-                                .toList();
+                List<String> fieldAnnotations = field.getAnnotations()
+                        .stream()
+                        .map(annotation -> annotation.getNameAsString())
+                        .toList();
 
                 List<String> fieldModifiers = field.getModifiers()
                         .stream()
@@ -148,7 +133,6 @@ public class JavaClassAnalyzer {
                     fields.add(new JavaFieldInfo(
                             variable.getNameAsString(),
                             variable.getTypeAsString(),
-                            accessModifier,
                             fieldAnnotations,
                             fieldModifiers,
                             fieldStartLine,
@@ -157,9 +141,7 @@ public class JavaClassAnalyzer {
                 });
             }
 
-            // Extract constructors.
-            List<JavaConstructorInfo> constructors =
-                    new ArrayList<>();
+            List<JavaConstructorInfo> constructors = new ArrayList<>();
 
             for (ConstructorDeclaration constructor :
                     type.getMembers().stream()
@@ -178,17 +160,14 @@ public class JavaClassAnalyzer {
                 List<String> constructorAnnotations =
                         constructor.getAnnotations()
                                 .stream()
-                                .map(annotation ->
-                                        annotation.getNameAsString())
+                                .map(annotation -> annotation.getNameAsString())
                                 .toList();
-
-                String accessModifier =
-                        constructor.getAccessSpecifier().asString();
 
                 List<String> constructorModifiers =
                         constructor.getModifiers()
                                 .stream()
-                                .map(modifier -> modifier.getKeyword().asString())
+                                .map(modifier ->
+                                        modifier.getKeyword().asString())
                                 .toList();
 
                 int constructorStartLine = constructor.getRange()
@@ -203,14 +182,12 @@ public class JavaClassAnalyzer {
                         constructor.getNameAsString(),
                         constructorParameters,
                         constructorAnnotations,
-                        accessModifier,
                         constructorModifiers,
                         constructorStartLine,
                         constructorEndLine
                 ));
             }
 
-            // Extract inheritance and implemented interfaces.
             String extendedClass = null;
             List<String> implementedInterfaces = new ArrayList<>();
 
@@ -224,7 +201,8 @@ public class JavaClassAnalyzer {
 
                 implementedInterfaces = declaration.getImplementedTypes()
                         .stream()
-                        .map(interfaceType -> interfaceType.getNameAsString())
+                        .map(interfaceType ->
+                                interfaceType.getNameAsString())
                         .toList();
             }
 
@@ -234,17 +212,11 @@ public class JavaClassAnalyzer {
                             implementedInterfaces
                     );
 
-            // Extract class access modifier.
-            String classAccessModifier =
-                    type.getAccessSpecifier().asString();
-
-            // Extract class modifiers.
             List<String> classModifiers = type.getModifiers()
                     .stream()
                     .map(modifier -> modifier.getKeyword().asString())
                     .toList();
 
-            // Extract source line numbers.
             int startLine = type.getRange()
                     .map(range -> range.begin.line)
                     .orElse(0);
@@ -253,23 +225,22 @@ public class JavaClassAnalyzer {
                     .map(range -> range.end.line)
                     .orElse(0);
 
-            // Extract Java dependencies using DependencyExtractor.
+            Path relativeSourceFile =
+                    Path.of(fileMetadata.getRelativePath());
+
             List<JavaDependencyInfo> dependencies =
                     dependencyExtractor.extract(
                             type,
                             compilationUnit.getImports(),
                             packageName,
                             projectTypes,
-                            javaFile
+                            relativeSourceFile
                     );
 
-            // Extract detailed annotation information.
             List<JavaAnnotationInfo> annotationDetails =
                     new ArrayList<>();
 
-            // Class-level annotations.
             type.getAnnotations().forEach(annotation -> {
-
                 annotationDetails.add(new JavaAnnotationInfo(
                         annotation.getNameAsString(),
                         "CLASS",
@@ -277,11 +248,8 @@ public class JavaClassAnalyzer {
                 ));
             });
 
-            // Method-level annotations.
             for (MethodDeclaration method : type.getMethods()) {
-
                 method.getAnnotations().forEach(annotation -> {
-
                     annotationDetails.add(new JavaAnnotationInfo(
                             annotation.getNameAsString(),
                             "METHOD",
@@ -290,13 +258,9 @@ public class JavaClassAnalyzer {
                 });
             }
 
-            // Field-level annotations.
             for (FieldDeclaration field : type.getFields()) {
-
                 field.getVariables().forEach(variable -> {
-
                     field.getAnnotations().forEach(annotation -> {
-
                         annotationDetails.add(new JavaAnnotationInfo(
                                 annotation.getNameAsString(),
                                 "FIELD",
@@ -306,7 +270,6 @@ public class JavaClassAnalyzer {
                 });
             }
 
-            // Constructor-level annotations.
             for (ConstructorDeclaration constructor :
                     type.getMembers().stream()
                             .filter(ConstructorDeclaration.class::isInstance)
@@ -314,7 +277,6 @@ public class JavaClassAnalyzer {
                             .toList()) {
 
                 constructor.getAnnotations().forEach(annotation -> {
-
                     annotationDetails.add(new JavaAnnotationInfo(
                             annotation.getNameAsString(),
                             "CONSTRUCTOR",
@@ -323,24 +285,24 @@ public class JavaClassAnalyzer {
                 });
             }
 
-            // Create class information.
+            SourceLocation sourceLocation =
+                    new SourceLocation(startLine, endLine);
+
             JavaClassInfo classInfo = new JavaClassInfo(
                     packageName,
                     type.getNameAsString(),
                     classType,
                     annotations,
-                    javaFile.toString(),
+                    fileMetadata,
                     methods,
                     fields,
                     constructors,
                     relationships,
-                    classAccessModifier,
                     classModifiers,
                     imports,
                     dependencies,
                     annotationDetails,
-                    startLine,
-                    endLine
+                    sourceLocation
             );
 
             classInfos.add(classInfo);
@@ -349,7 +311,6 @@ public class JavaClassAnalyzer {
         return classInfos;
     }
 
-    // Identify the type of Java declaration.
     private String determineClassType(TypeDeclaration<?> type) {
 
         if (type instanceof ClassOrInterfaceDeclaration declaration) {
