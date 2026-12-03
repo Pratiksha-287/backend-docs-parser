@@ -64,7 +64,10 @@ class SplitJsonOutputTest {
 
         List<JavaClassInfo> classes = List.of(javaClass("Employee", "modules/employee/E.java"),
                 javaClass("User", "modules/user/U.java"), javaClass("Payment", "modules/payment/P.java"));
-        List<ModuleInfo> modules = List.of(module("employee"), module("user"), module("payment"));
+        List<ModuleInfo> modules = List.of(
+                new ModuleInfo("employee", Path.of("modules", "employee"),
+                        Path.of("modules", "employee", "build.gradle"), Path.of("modules", "employee", "bnd.bnd")),
+                module("user"), module("payment"));
         GradleAnalysisResult gradle = new GradleAnalysisResult(List.of(gradle("build.gradle")),
                 List.of(gradle("modules/employee/build.gradle")));
         ClientExtensionAnalysis dashboard = new ClientExtensionAnalysis("dashboard", List.of(), List.of(),
@@ -114,6 +117,18 @@ class SplitJsonOutputTest {
         assertEquals(0, partition.main().getModules().size());
         // repository-wide counts stay complete in main
         assertEquals(full.getFileDiscovery().getFileCountsByType(), partition.main().getFileDiscovery().getFileCountsByType());
+    }
+
+    @Test
+    void architectureSummaryCountsModulesAndOsgiCandidatesWithoutFileInventoryNoise() {
+        Partition partition = partitioner.partition(full, List.of(group("modules", "modules")));
+
+        Map<String, Integer> summary = partition.parts().get(0).summary();
+        assertEquals(3, summary.get("totalModules"));
+        assertEquals(1, summary.get("osgiModules"));
+        assertFalse(summary.containsKey("javaClasses"));
+        assertFalse(summary.containsKey("gradleBuildFiles"));
+        assertFalse(summary.containsKey("configurationFiles"));
     }
 
     @Test
@@ -183,6 +198,12 @@ class SplitJsonOutputTest {
         String mainJson = Files.readString(out.resolve("repository-analysis.json"));
         assertTrue(mainJson.contains("\"relativePath\" : \"modules-analysis.json\""));
         assertFalse(mainJson.contains("\"className\" : \"Employee\""), "detail must not be repeated in main");
+        // overview file: repository-wide summary and no leftover supporting sections (fileDiscovery keeps all types)
+        assertTrue(mainJson.contains("\"repositorySummary\""), "main must carry the repository-wide summary");
+        assertTrue(mainJson.contains("\"totalFiles\" :"), "repositorySummary must include totalFiles");
+        assertFalse(mainJson.contains("\"javaAnalysis\""), "main must not carry leftover Java analysis");
+        assertFalse(mainJson.contains("\"gradleAnalysis\""), "main must not carry leftover Gradle analysis");
+        assertFalse(mainJson.contains("\"configurationFiles\""), "main must not carry leftover config files");
         assertTrue(Files.readString(out.resolve("modules-analysis.json")).contains("\"className\" : \"Employee\""));
         for (String file : List.of("repository-analysis.json", "modules-analysis.json", "fragments-analysis.json")) {
             String json = Files.readString(out.resolve(file));

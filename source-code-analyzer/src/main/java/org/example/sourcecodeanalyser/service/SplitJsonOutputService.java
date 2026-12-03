@@ -62,6 +62,7 @@ public class SplitJsonOutputService {
                     + mainFile);
         }
         List<Group> groups = new ArrayList<>(resolveGroups(root, mainFile));
+        int resolvedGroupCount = groups.size();
 
         while (true) {
             Partition partition = partitioner.partition(full, groups);
@@ -71,7 +72,8 @@ public class SplitJsonOutputService {
             for (Part part : partition.parts()) {
                 Group group = part.group();
                 Reference reference = new Reference(group.name(), group.outputFile(), group.outputFile(), group.paths(),
-                        group.description(), part.summary(), part.result().getFileDiscovery().getFileCountsByType());
+                        group.description(), part.summary(),
+                        part.result().getFileDiscovery().getFileCountsByType());
                 try {
                     details.put(group.outputFile(),
                             writer.serialize(SplitJsonDocument.detail(part.result(), reference, mainFile)));
@@ -87,7 +89,12 @@ public class SplitJsonOutputService {
                 groups.remove(failed); // retry: that group's content falls back into the main file, nothing is lost
                 continue;
             }
-            SplitJsonDocument main = SplitJsonDocument.main(partition.main(), references);
+            SplitJsonDocument main = SplitJsonDocument.main(
+                    // Only trim the overview when every group got its own file; otherwise the main file is the
+                    // only place that still holds the complete analysis and must stay untouched.
+                    !references.isEmpty() && groups.size() == resolvedGroupCount
+                            ? overview(partition.main()) : partition.main(),
+                    references);
             try {
                 writer.publish(Path.of(properties.getOutputDirectory()), mainFile, writer.serialize(main), details);
             } catch (IOException exception) {
@@ -99,6 +106,26 @@ public class SplitJsonOutputService {
             log.info("Generated {} with {} detailed reference(s)", mainFile, references.size());
             return main;
         }
+    }
+
+    /**
+     * The main file is the repository overview. Its leftover Java (tools/), Gradle and configuration sections are
+     * supporting files, so they are not written there; they stay in the complete analysis and in the detail files
+     * of the folders they belong to. fileDiscovery (all file-type counts, including JAVA, GRADLE and BND) is kept.
+     */
+    private RepositoryAnalysisResult overview(RepositoryAnalysisResult main) {
+        return new RepositoryAnalysisResult(
+                main.getRepositoryInfo(),
+                main.getFileDiscovery(),
+                null,
+                null,
+                main.getFrontendAnalysis(),
+                null,
+                main.getModules(),
+                main.getClientExtensions(),
+                List.of(),
+                main.getModuleAnalysis(),
+                main.getFragmentHierarchy());
     }
 
     /** Applies the validation rules; invalid groups or paths are skipped with a warning, never fatal. */
