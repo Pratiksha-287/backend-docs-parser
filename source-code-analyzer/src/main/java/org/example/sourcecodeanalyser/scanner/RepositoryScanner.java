@@ -81,7 +81,10 @@ public class RepositoryScanner {
                             .toString()
                             .toLowerCase(Locale.ROOT);
 
-                    if (EXCLUDED_DIRECTORIES.contains(directoryName)) {
+                    // A folder with fragment.json is a Liferay fragment, whatever
+                    // it is called (for example a fragment named "vendor").
+                    if (EXCLUDED_DIRECTORIES.contains(directoryName)
+                            && !isFragmentFolder(directory)) {
 
                         log.debug(
                                 "Skipping excluded directory: {}",
@@ -142,6 +145,10 @@ public class RepositoryScanner {
         );
 
         return discoveredFiles;
+    }
+
+    private static boolean isFragmentFolder(Path directory) {
+        return Files.isRegularFile(directory.resolve("fragment.json"));
     }
 
     private boolean isExcludedFile(Path file) {

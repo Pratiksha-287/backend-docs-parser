@@ -16,28 +16,30 @@ public class ClientExtensionAnalyzer {
 
     public ClientExtensionAnalyzer(
             ClientExtensionExtractor clientExtensionExtractor,
-            FrontendFileAnalysisService frontendFileAnalysisService) {
-
+            FrontendFileAnalysisService frontendFileAnalysisService
+    ) {
         this.clientExtensionExtractor = clientExtensionExtractor;
         this.frontendFileAnalysisService = frontendFileAnalysisService;
     }
 
     public ClientExtensionAnalysis analyze(
-            ClientExtensionInfo extensionInfo) {
+            ClientExtensionInfo extensionInfo
+    ) {
 
-        // Step 1: Extract YAML configuration information
+        // 1. Extract client-extension.yaml information.
         ClientExtensionExtractionResult extractionResult =
                 clientExtensionExtractor.extract(extensionInfo);
 
-        // Step 2: Analyze frontend source files
+        // 2. Analyze frontend files inside this extension.
         var frontendFiles =
                 frontendFileAnalysisService.analyzeExtension(
                         extensionInfo.getExtensionPath()
                 );
 
-        // Step 3: Combine YAML and frontend analysis results
+        // 3. Preserve the repository-relative extension root.
         return new ClientExtensionAnalysis(
                 extensionInfo.getExtensionName(),
+                extensionInfo.getRelativeExtensionPath(),
                 extractionResult.getConfigurations(),
                 extractionResult.getAssemble(),
                 frontendFiles

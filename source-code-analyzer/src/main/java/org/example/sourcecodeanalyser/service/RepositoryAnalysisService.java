@@ -4,17 +4,21 @@ package org.example.sourcecodeanalyser.service;
 import org.example.sourcecodeanalyser.analyzer.GradleAnalyzer;
 import org.example.sourcecodeanalyser.analyzer.clientextension.ClientExtensionAnalyzer;
 import org.example.sourcecodeanalyser.analyzer.configuration.ConfigurationAnalyzer;
+import org.example.sourcecodeanalyser.analyzer.frontend.ModuleAnalyzer;
 import org.example.sourcecodeanalyser.discovery.ClientExtensionDiscovery;
+import org.example.sourcecodeanalyser.discovery.FragmentDiscovery;
 import org.example.sourcecodeanalyser.discovery.ModuleDiscovery;
 import org.example.sourcecodeanalyser.discovery.RepositoryDiscovery;
 import org.example.sourcecodeanalyser.model.FileDiscoveryResult;
-import org.example.sourcecodeanalyser.model.clientextension.FrontendFileAnalysis;
 import org.example.sourcecodeanalyser.model.JavaAnalysisResult;
 import org.example.sourcecodeanalyser.model.RepositoryAnalysisResult;
 import org.example.sourcecodeanalyser.model.clientextension.ClientExtensionAnalysis;
 import org.example.sourcecodeanalyser.model.clientextension.ClientExtensionInfo;
+import org.example.sourcecodeanalyser.model.clientextension.FrontendFileAnalysis;
 import org.example.sourcecodeanalyser.model.common.RepositoryInfo;
 import org.example.sourcecodeanalyser.model.configuration.ConfigurationFileAnalysis;
+import org.example.sourcecodeanalyser.model.frontend.FragmentHierarchy;
+import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
 import org.example.sourcecodeanalyser.model.module.GradleAnalysisResult;
 import org.example.sourcecodeanalyser.model.module.GradleInfo;
 import org.example.sourcecodeanalyser.model.module.ModuleInfo;
@@ -28,12 +32,11 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
-import java.util.HashMap;
-import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
-import org.example.sourcecodeanalyser.analyzer.frontend.ModuleAnalyzer;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 @Service
@@ -67,7 +70,8 @@ public class RepositoryAnalysisService {
             FrontendFileAnalysisService frontendFileAnalysisService,
             ModuleAnalyzer moduleAnalyzer,
             FrontendModuleHintService frontendModuleHintService,
-            @Value("${analyzer.java-json.retain-import-details:true}") boolean retainImportDetails) {
+            @Value("${analyzer.java-json.retain-import-details:true}")
+            boolean retainImportDetails) {
 
         this.repositoryScanService = repositoryScanService;
         this.javaAnalysisService = javaAnalysisService;
@@ -140,6 +144,15 @@ public class RepositoryAnalysisService {
         List<ClientExtensionAnalysis> clientExtensions =
                 analyzeClientExtensions(discoveredExtensions);
 
+        // Build a mapping between each successful Client Extension analysis
+        // and its corresponding repository-relative directory.
+        Map<ClientExtensionAnalysis, String> clientExtensionPaths =
+                locateClientExtensions(
+                        clientExtensions,
+                        discoveredExtensions,
+                        normalizedRoot
+                );
+
         // 7. Analyze frontend files outside Client Extensions.
         List<FrontendFileAnalysis> frontendAnalysis =
                 analyzeFrontendFiles(
@@ -148,43 +161,58 @@ public class RepositoryAnalysisService {
                         discoveredExtensions
                 );
 
-        // 8. Analyze supported configuration files.
+        // 8. Discover fragments (a folder with fragment.json is a fragment),
+        // then drop fragment script entries that carry no findings.
+        List<FragmentHierarchy> fragmentHierarchy =
+                FragmentDiscovery.discover(normalizedRoot, frontendAnalysis);
+        List<FrontendFileAnalysis> publishedFrontendAnalysis =
+                FragmentDiscovery.withoutEmptyFragmentEntries(frontendAnalysis);
+
+        // 9. Analyze supported configuration files.
         List<ConfigurationFileAnalysis> configurationFiles =
                 analyzeConfigurationFiles(
                         fileDiscovery,
                         normalizedRoot
                 );
 
-        // 9. Derive frontend module architecture from the analyzed files and configuration evidence.
+        // 10. Derive frontend module architecture from analyzed files
+        // and configuration evidence.
         List<ModuleAnalysis> moduleAnalysis =
                 analyzeFrontendModules(
                         normalizedRoot,
                         fileDiscovery,
                         discoveredExtensions,
                         clientExtensions,
+                        clientExtensionPaths,
                         frontendAnalysis
                 );
 
-        // 10. Combine all analysis results.
+        // 11. Build the final repository analysis result.
         return new RepositoryAnalysisResult(
                 repositoryInfo,
                 fileDiscovery,
                 javaAnalysis,
                 javaJsonCompactor.compact(javaAnalysis),
-                frontendAnalysis,
+                publishedFrontendAnalysis,
                 gradleAnalysis,
                 modules,
                 clientExtensions,
                 configurationFiles,
-                moduleAnalysis
-        ).withClientExtensionPaths(
-                locateClientExtensions(clientExtensions, discoveredExtensions, normalizedRoot)
-        );
+                moduleAnalysis,
+                fragmentHierarchy
+        ).withClientExtensionPaths(clientExtensionPaths);
     }
 
     /**
-     * Pairs each analysis with the directory it was built from. Analyses keep the discovery order and only skip
-     * failed extensions, so walking both lists in step is exact even when two extensions share a name.
+     * Pairs each successful Client Extension analysis with the directory
+     * from which it was discovered.
+     *
+     * Client Extension analyses retain discovery order. Failed analyses
+     * are skipped, so the method advances through the discovered list
+     * until it finds the corresponding successful analysis.
+     *
+     * This also handles duplicate extension names in different directories
+     * because matching is performed in discovery order.
      */
     private Map<ClientExtensionAnalysis, String> locateClientExtensions(
             List<ClientExtensionAnalysis> analyses,
@@ -192,21 +220,57 @@ public class RepositoryAnalysisService {
             Path repositoryRoot) {
 
         Map<ClientExtensionAnalysis, String> paths = new HashMap<>();
+
         int next = 0;
+
         for (ClientExtensionAnalysis analysis : analyses) {
+
             while (next < discovered.size()
-                    && !discovered.get(next).getExtensionName().equals(analysis.getExtensionName())) {
+                    && !discovered.get(next)
+                    .getExtensionName()
+                    .equals(analysis.getExtensionName())) {
+
                 next++;
             }
+
             if (next == discovered.size()) {
+                log.warn(
+                        "Could not locate the directory for Client Extension {}",
+                        analysis.getExtensionName()
+                );
                 break;
             }
+
             Path directory = discovered.get(next++).getExtensionPath();
-            if (directory != null) {
-                paths.put(analysis, repositoryRoot.relativize(directory.toAbsolutePath().normalize())
-                        .toString().replace('\\', '/'));
+
+            if (directory == null) {
+                continue;
             }
+
+            Path normalizedDirectory =
+                    directory.toAbsolutePath().normalize();
+
+            if (!normalizedDirectory.startsWith(
+                    repositoryRoot.toAbsolutePath().normalize())) {
+
+                log.warn(
+                        "Client Extension directory {} is outside repository root {}",
+                        normalizedDirectory,
+                        repositoryRoot
+                );
+                continue;
+            }
+
+            String relativePath =
+                    repositoryRoot.toAbsolutePath()
+                            .normalize()
+                            .relativize(normalizedDirectory)
+                            .toString()
+                            .replace('\\', '/');
+
+            paths.put(analysis, relativePath);
         }
+
         return paths;
     }
 
@@ -215,31 +279,55 @@ public class RepositoryAnalysisService {
             FileDiscoveryResult fileDiscovery,
             List<ClientExtensionInfo> discoveredExtensions,
             List<ClientExtensionAnalysis> clientExtensions,
+            Map<ClientExtensionAnalysis, String> clientExtensionPaths,
             List<FrontendFileAnalysis> frontendAnalysis) {
 
         List<ModuleAnalyzer.SourceSet> sets = new ArrayList<>();
 
-        // repository files: paths are repository-relative
-        sets.add(new ModuleAnalyzer.SourceSet("", frontendAnalysis));
+        // Repository frontend files.
+        // Their paths are already relative to the repository root.
+        sets.add(
+                new ModuleAnalyzer.SourceSet(
+                        "",
+                        frontendAnalysis
+                )
+        );
 
-        // Client Extension files: paths are relative to the extension directory
-        Map<String, ClientExtensionInfo> extensionsByName = new HashMap<>();
-        for (ClientExtensionInfo extension : discoveredExtensions) {
-            extensionsByName.put(extension.getExtensionName(), extension);
-        }
+        // Client Extension frontend files.
+        // Each source set receives its own repository-relative base path.
         for (ClientExtensionAnalysis analysis : clientExtensions) {
-            ClientExtensionInfo info = extensionsByName.get(analysis.getExtensionName());
-            if (info == null || info.getExtensionPath() == null || analysis.getFrontendFiles() == null) {
+
+            if (analysis.getFrontendFiles() == null
+                    || analysis.getFrontendFiles().isEmpty()) {
                 continue;
             }
-            String base = repositoryRoot.relativize(info.getExtensionPath().toAbsolutePath().normalize())
-                    .toString().replace('\\', '/');
-            sets.add(new ModuleAnalyzer.SourceSet(base, analysis.getFrontendFiles()));
+
+            String basePath = clientExtensionPaths.get(analysis);
+
+            if (basePath == null || basePath.isBlank()) {
+                log.warn(
+                        "Skipping frontend module mapping for Client Extension {} because its path could not be resolved",
+                        analysis.getExtensionName()
+                );
+                continue;
+            }
+
+            sets.add(
+                    new ModuleAnalyzer.SourceSet(
+                            basePath,
+                            analysis.getFrontendFiles()
+                    )
+            );
         }
 
         return moduleAnalyzer.analyze(
                 sets,
-                frontendModuleHintService.collect(repositoryRoot, fileDiscovery, discoveredExtensions));
+                frontendModuleHintService.collect(
+                        repositoryRoot,
+                        fileDiscovery,
+                        discoveredExtensions
+                )
+        );
     }
 
     private List<FrontendFileAnalysis> analyzeFrontendFiles(
@@ -278,7 +366,8 @@ public class RepositoryAnalysisService {
             Path file,
             List<ClientExtensionInfo> discoveredExtensions) {
 
-        Path normalizedFile = file.toAbsolutePath().normalize();
+        Path normalizedFile =
+                file.toAbsolutePath().normalize();
 
         return discoveredExtensions.stream()
                 .map(ClientExtensionInfo::getExtensionPath)
@@ -462,6 +551,7 @@ public class RepositoryAnalysisService {
                 toRelativePath(repositoryRoot, repository.getConfigsDirectory()),
                 toRelativePath(repositoryRoot, repository.getThemesDirectory()),
                 toRelativePath(repositoryRoot, repository.getWarsDirectory()),
+                toRelativePath(repositoryRoot, repository.getFragmentsDirectory()),
                 repository.isLiferayWorkspace()
         );
     }

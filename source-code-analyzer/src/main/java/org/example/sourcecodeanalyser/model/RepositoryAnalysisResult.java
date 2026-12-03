@@ -7,18 +7,19 @@ import org.example.sourcecodeanalyser.model.common.RepositoryInfo;
 import org.example.sourcecodeanalyser.model.configuration.ConfigurationFileAnalysis;
 import org.example.sourcecodeanalyser.model.module.GradleAnalysisResult;
 import org.example.sourcecodeanalyser.model.module.ModuleInfo;
+import org.example.sourcecodeanalyser.model.compact.CompactJavaAnalysis;
+import org.example.sourcecodeanalyser.model.frontend.FrontendSchemaInfo;
+import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
+import org.example.sourcecodeanalyser.model.frontend.FragmentHierarchy;
+import org.example.sourcecodeanalyser.service.JavaJsonCompactor;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.example.sourcecodeanalyser.model.compact.CompactJavaAnalysis;
-import org.example.sourcecodeanalyser.service.JavaJsonCompactor;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import org.example.sourcecodeanalyser.model.frontend.FrontendSchemaInfo;
-import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
 
 public class RepositoryAnalysisResult {
 
@@ -34,9 +35,17 @@ public class RepositoryAnalysisResult {
     private final List<ConfigurationFileAnalysis> configurationFiles;
     private final FrontendSchemaInfo frontendSchema;
     private final List<ModuleAnalysis> moduleAnalysis;
-    /** Repository-relative directory of each client extension (not serialized; used to split the output by folder). */
+    private final List<FragmentHierarchy> fragmentHierarchy;
+
+    /**
+     * Repository-relative directory of each client extension.
+     * Not serialized; used to split the output by folder.
+     */
     private Map<ClientExtensionAnalysis, String> clientExtensionPaths = Map.of();
 
+    /**
+     * Original constructor retained for backward compatibility.
+     */
     public RepositoryAnalysisResult(
             RepositoryInfo repositoryInfo,
             FileDiscoveryResult fileDiscovery,
@@ -47,10 +56,23 @@ public class RepositoryAnalysisResult {
             List<ClientExtensionAnalysis> clientExtensions,
             List<ConfigurationFileAnalysis> configurationFiles) {
 
-        this(repositoryInfo, fileDiscovery, javaAnalysis, frontendAnalysis, gradleAnalysis, modules,
-                clientExtensions, configurationFiles, List.of());
+        this(
+                repositoryInfo,
+                fileDiscovery,
+                javaAnalysis,
+                frontendAnalysis,
+                gradleAnalysis,
+                modules,
+                clientExtensions,
+                configurationFiles,
+                List.of()
+        );
     }
 
+    /**
+     * Constructor retained for callers that provide module analysis
+     * but do not provide fragment hierarchy.
+     */
     public RepositoryAnalysisResult(
             RepositoryInfo repositoryInfo,
             FileDiscoveryResult fileDiscovery,
@@ -62,13 +84,24 @@ public class RepositoryAnalysisResult {
             List<ConfigurationFileAnalysis> configurationFiles,
             List<ModuleAnalysis> moduleAnalysis) {
 
-        this(repositoryInfo, fileDiscovery, javaAnalysis, new JavaJsonCompactor().compact(javaAnalysis),
-                frontendAnalysis, gradleAnalysis, modules, clientExtensions, configurationFiles, moduleAnalysis);
+        this(
+                repositoryInfo,
+                fileDiscovery,
+                javaAnalysis,
+                new JavaJsonCompactor().compact(javaAnalysis),
+                frontendAnalysis,
+                gradleAnalysis,
+                modules,
+                clientExtensions,
+                configurationFiles,
+                moduleAnalysis,
+                List.of()
+        );
     }
 
     /**
-     * @param compactJavaAnalysis the response form of {@code javaAnalysis}; build it with
-     *                            {@link JavaJsonCompactor}. {@code javaAnalysis} itself is kept unchanged for Java callers.
+     * Constructor retained for callers that provide compact Java analysis
+     * but do not provide fragment hierarchy.
      */
     public RepositoryAnalysisResult(
             RepositoryInfo repositoryInfo,
@@ -82,22 +115,65 @@ public class RepositoryAnalysisResult {
             List<ConfigurationFileAnalysis> configurationFiles,
             List<ModuleAnalysis> moduleAnalysis) {
 
+        this(
+                repositoryInfo,
+                fileDiscovery,
+                javaAnalysis,
+                compactJavaAnalysis,
+                frontendAnalysis,
+                gradleAnalysis,
+                modules,
+                clientExtensions,
+                configurationFiles,
+                moduleAnalysis,
+                List.of()
+        );
+    }
+
+    /**
+     * Main constructor.
+     *
+     * Accepts all repository analysis results, including fragment hierarchy.
+     */
+    public RepositoryAnalysisResult(
+            RepositoryInfo repositoryInfo,
+            FileDiscoveryResult fileDiscovery,
+            JavaAnalysisResult javaAnalysis,
+            CompactJavaAnalysis compactJavaAnalysis,
+            List<FrontendFileAnalysis> frontendAnalysis,
+            GradleAnalysisResult gradleAnalysis,
+            List<ModuleInfo> modules,
+            List<ClientExtensionAnalysis> clientExtensions,
+            List<ConfigurationFileAnalysis> configurationFiles,
+            List<ModuleAnalysis> moduleAnalysis,
+            List<FragmentHierarchy> fragmentHierarchy) {
+
         this.schemaVersion = "1.0";
         this.repositoryInfo = repositoryInfo;
         this.fileDiscovery = fileDiscovery;
         this.javaAnalysis = javaAnalysis;
         this.compactJavaAnalysis = compactJavaAnalysis;
+
         this.frontendAnalysis = List.copyOf(frontendAnalysis);
         this.gradleAnalysis = gradleAnalysis;
         this.modules = List.copyOf(modules);
         this.clientExtensions = List.copyOf(clientExtensions);
         this.configurationFiles = List.copyOf(configurationFiles);
         this.moduleAnalysis = List.copyOf(moduleAnalysis);
+        this.fragmentHierarchy = List.copyOf(fragmentHierarchy);
 
-        // Only described when frontend results exist, so Java-only output is unchanged.
+        // Only describe the frontend schema when frontend results exist.
+        // Java-only output behavior remains unchanged.
         boolean hasFrontend = !this.frontendAnalysis.isEmpty()
-                || this.clientExtensions.stream().anyMatch(e -> e.getFrontendFiles() != null && !e.getFrontendFiles().isEmpty());
-        this.frontendSchema = hasFrontend ? FrontendSchemaInfo.current() : null;
+                || !this.fragmentHierarchy.isEmpty()
+                || this.clientExtensions.stream().anyMatch(
+                        extension ->
+                                extension.getFrontendFiles() != null
+                                        && !extension.getFrontendFiles().isEmpty()
+                );
+
+        this.frontendSchema =
+                hasFrontend ? FrontendSchemaInfo.current() : null;
     }
 
     @JsonIgnore
@@ -105,10 +181,19 @@ public class RepositoryAnalysisResult {
         return clientExtensionPaths;
     }
 
-    /** Records where each client extension lives. Keys are compared by identity. */
-    public RepositoryAnalysisResult withClientExtensionPaths(Map<ClientExtensionAnalysis, String> paths) {
-        Map<ClientExtensionAnalysis, String> copy = new IdentityHashMap<>(paths);
-        this.clientExtensionPaths = Collections.unmodifiableMap(copy);
+    /**
+     * Records where each Client Extension lives.
+     * Keys are compared by identity.
+     */
+    public RepositoryAnalysisResult withClientExtensionPaths(
+            Map<ClientExtensionAnalysis, String> paths) {
+
+        Map<ClientExtensionAnalysis, String> copy =
+                new IdentityHashMap<>(paths);
+
+        this.clientExtensionPaths =
+                Collections.unmodifiableMap(copy);
+
         return this;
     }
 
@@ -118,6 +203,10 @@ public class RepositoryAnalysisResult {
 
     public List<ModuleAnalysis> getModuleAnalysis() {
         return moduleAnalysis;
+    }
+
+    public List<FragmentHierarchy> getFragmentHierarchy() {
+        return fragmentHierarchy;
     }
 
     public String getSchemaVersion() {
@@ -132,13 +221,18 @@ public class RepositoryAnalysisResult {
         return fileDiscovery;
     }
 
-    /** The complete, unchanged extraction result. Not written to the JSON response (see {@link #getCompactJavaAnalysis()}). */
+    /**
+     * Complete, unchanged extraction result.
+     * Not written to JSON; see getCompactJavaAnalysis().
+     */
     @JsonIgnore
     public JavaAnalysisResult getJavaAnalysis() {
         return javaAnalysis;
     }
 
-    /** The Java analysis as written to the response under {@code javaAnalysis}. */
+    /**
+     * Java analysis as written to JSON under "javaAnalysis".
+     */
     @JsonProperty("javaAnalysis")
     public CompactJavaAnalysis getCompactJavaAnalysis() {
         return compactJavaAnalysis;

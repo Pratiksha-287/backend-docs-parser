@@ -44,6 +44,8 @@ public class RepositoryDiscovery {
 
         Path warsDirectory = findDirectory(rootPath, "wars");
 
+        Path fragmentsDirectory = findDirectory(rootPath, "fragments");
+
         // Step 4: Check for Gradle workspace markers
         boolean hasGradleSettings =
                 Files.isRegularFile(rootPath.resolve("settings.gradle"))
@@ -68,6 +70,7 @@ public class RepositoryDiscovery {
                 configsDirectory,
                 themesDirectory,
                 warsDirectory,
+                fragmentsDirectory,
                 liferayWorkspace
         );
     }

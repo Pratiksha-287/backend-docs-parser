@@ -1,3 +1,4 @@
+
 package org.example.sourcecodeanalyser.discovery;
 
 import org.example.sourcecodeanalyser.model.clientextension.ClientExtensionInfo;
@@ -21,43 +22,83 @@ public class ClientExtensionDiscovery {
             return List.of();
         }
 
-        if (!Files.isDirectory(clientExtensionsDirectory)) {
+        Path normalizedDirectory =
+                clientExtensionsDirectory.toAbsolutePath().normalize();
+
+        if (!Files.isDirectory(normalizedDirectory)) {
             throw new IllegalArgumentException(
                     "Invalid client extensions directory: "
-                            + clientExtensionsDirectory
+                            + normalizedDirectory
             );
         }
 
-        try (Stream<Path> paths = Files.walk(clientExtensionsDirectory)) {
+        Path repositoryRoot = normalizedDirectory.getParent();
+
+        if (repositoryRoot == null) {
+            throw new IllegalArgumentException(
+                    "Cannot determine repository root from: "
+                            + normalizedDirectory
+            );
+        }
+
+        try (Stream<Path> paths = Files.walk(normalizedDirectory)) {
 
             return paths
                     .filter(Files::isDirectory)
                     .map(directory -> {
+
                         Path yamlFile =
                                 directory.resolve("client-extension.yaml");
 
-                        if (Files.isRegularFile(yamlFile)) {
-                            return new ClientExtensionInfo(
-                                    directory.getFileName().toString(),
-                                    directory,
-                                    yamlFile
-                            );
+                        if (!Files.isRegularFile(yamlFile)) {
+                            return null;
                         }
 
-                        return null;
+                        Path normalizedExtension =
+                                directory.toAbsolutePath().normalize();
+
+                        Path normalizedYaml =
+                                yamlFile.toAbsolutePath().normalize();
+
+                        String relativeExtensionPath =
+                                toRelativePath(
+                                        repositoryRoot,
+                                        normalizedExtension
+                                );
+
+                        return new ClientExtensionInfo(
+                                directory.getFileName().toString(),
+                                normalizedExtension,
+                                normalizedYaml,
+                                relativeExtensionPath
+                        );
                     })
                     .filter(extension -> extension != null)
-                    .sorted(Comparator.comparing(
-                            ClientExtensionInfo::getExtensionName
-                    ))
+                    .sorted(
+                            Comparator.comparing(
+                                    ClientExtensionInfo::getRelativeExtensionPath
+                            )
+                    )
                     .toList();
 
         } catch (IOException exception) {
+
             throw new RuntimeException(
-                    "Failed to discover client extensions in: "
-                            + clientExtensionsDirectory,
+                    "Failed to discover Client Extensions in: "
+                            + normalizedDirectory,
                     exception
             );
         }
+    }
+
+    private String toRelativePath(
+            Path repositoryRoot,
+            Path target
+    ) {
+
+        return repositoryRoot
+                .relativize(target)
+                .toString()
+                .replace('\\', '/');
     }
 }
