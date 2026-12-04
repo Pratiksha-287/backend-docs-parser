@@ -11,8 +11,9 @@ import org.example.sourcecodeanalyser.model.compact.CompactJavaAnalysis;
 import org.example.sourcecodeanalyser.model.frontend.FrontendSchemaInfo;
 import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
 import org.example.sourcecodeanalyser.model.frontend.FragmentHierarchy;
+import org.example.sourcecodeanalyser.model.liferay.LiferayAssets;
 import org.example.sourcecodeanalyser.service.JavaJsonCompactor;
-
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -21,6 +22,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class RepositoryAnalysisResult {
 
     private final String schemaVersion;
@@ -42,6 +44,9 @@ public class RepositoryAnalysisResult {
      * Not serialized; used to split the output by folder.
      */
     private Map<ClientExtensionAnalysis, String> clientExtensionPaths = Map.of();
+
+    /** Service Builder, REST Builder, language bundles and JSPs; null when the repository has none. */
+    private LiferayAssets liferayAssets;
 
     /**
      * Original constructor retained for backward compatibility.
@@ -195,6 +200,16 @@ public class RepositoryAnalysisResult {
                 Collections.unmodifiableMap(copy);
 
         return this;
+    }
+
+    /** Records the Liferay specific files; an empty value is stored as null so nothing is written. */
+    public RepositoryAnalysisResult withLiferayAssets(LiferayAssets assets) {
+        this.liferayAssets = assets == null || assets.isEmpty() ? null : assets;
+        return this;
+    }
+
+    public LiferayAssets getLiferayAssets() {
+        return liferayAssets;
     }
 
     public FrontendSchemaInfo getFrontendSchema() {

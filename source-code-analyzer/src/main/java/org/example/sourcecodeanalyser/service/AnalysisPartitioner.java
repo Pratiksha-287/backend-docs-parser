@@ -11,6 +11,11 @@ import org.example.sourcecodeanalyser.model.compact.CompactJavaAnalysis;
 import org.example.sourcecodeanalyser.model.compact.CompactJavaClass;
 import org.example.sourcecodeanalyser.model.configuration.ConfigurationFileAnalysis;
 import org.example.sourcecodeanalyser.model.frontend.FragmentHierarchy;
+import org.example.sourcecodeanalyser.model.liferay.JspFileAnalysis;
+import org.example.sourcecodeanalyser.model.liferay.LanguageFileAnalysis;
+import org.example.sourcecodeanalyser.model.liferay.LiferayAssets;
+import org.example.sourcecodeanalyser.model.liferay.RestApiAnalysis;
+import org.example.sourcecodeanalyser.model.liferay.ServiceBuilderAnalysis;
 import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
 import org.example.sourcecodeanalyser.model.module.GradleAnalysisResult;
 import org.example.sourcecodeanalyser.model.module.GradleInfo;
@@ -142,6 +147,17 @@ public class AnalysisPartitioner {
                         FragmentHierarchy::path,
                         owner);
 
+        // Liferay specific files (service.xml, REST Builder, language bundles, JSPs) follow their folder.
+        LiferayAssets assets = full.getLiferayAssets();
+        List<List<ServiceBuilderAnalysis>> serviceBuilder = split(
+                assets == null ? null : assets.serviceBuilder(), buckets, a -> a.filePath(), owner);
+        List<List<RestApiAnalysis>> restApis = split(
+                assets == null ? null : assets.restApis(), buckets, a -> a.filePath(), owner);
+        List<List<LanguageFileAnalysis>> languageBundles = split(
+                assets == null ? null : assets.languageBundles(), buckets, a -> a.filePath(), owner);
+        List<List<JspFileAnalysis>> jspFiles = split(
+                assets == null ? null : assets.jspFiles(), buckets, a -> a.filePath(), owner);
+
         GradleAnalysisResult gradle = full.getGradleAnalysis();
 
         List<List<GradleInfo>> workspaceGradle =
@@ -203,6 +219,10 @@ public class AnalysisPartitioner {
             summary.put("clientExtensions", extensions.get(b).size());
             summary.put("frontendModules", moduleAnalysis.get(b).size());
             summary.put("frontendFiles", frontend.get(b).size());
+            summary.put("serviceBuilderFiles", serviceBuilder.get(b).size());
+            summary.put("restApiFiles", restApis.get(b).size());
+            summary.put("languageBundles", languageBundles.get(b).size());
+            summary.put("jspFiles", jspFiles.get(b).size());
             summary.put("fragmentCollections", fragmentHierarchy.get(b).size());
 
             summary.values().removeIf(count -> count == 0);
@@ -228,7 +248,8 @@ public class AnalysisPartitioner {
                     moduleAnalysis.get(b),
                     fragmentHierarchy.get(b),
                     false
-            );
+            ).withLiferayAssets(LiferayAssets.of(
+                    serviceBuilder.get(b), restApis.get(b), languageBundles.get(b), jspFiles.get(b)));
 
             parts.add(new Part(
                     groups.get(b),
@@ -253,7 +274,9 @@ public class AnalysisPartitioner {
                 moduleAnalysis.get(mainIndex),
                 fragmentHierarchy.get(mainIndex),
                 true
-        );
+        ).withLiferayAssets(LiferayAssets.of(
+                serviceBuilder.get(mainIndex), restApis.get(mainIndex), languageBundles.get(mainIndex),
+                jspFiles.get(mainIndex)));
 
         return new Partition(main, parts);
     }

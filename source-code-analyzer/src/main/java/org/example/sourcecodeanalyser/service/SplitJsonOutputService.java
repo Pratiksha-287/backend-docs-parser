@@ -125,7 +125,7 @@ public class SplitJsonOutputService {
                 main.getClientExtensions(),
                 List.of(),
                 main.getModuleAnalysis(),
-                main.getFragmentHierarchy());
+                main.getFragmentHierarchy()).withLiferayAssets(main.getLiferayAssets());
     }
 
     /** Applies the validation rules; invalid groups or paths are skipped with a warning, never fatal. */

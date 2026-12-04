@@ -7,7 +7,11 @@ import com.caoccao.javet.swc4j.options.Swc4jParseOptions;
 import com.caoccao.javet.swc4j.outputs.Swc4jParseOutput;
 import com.caoccao.javet.swc4j.enums.Swc4jParseMode;
 
-public class Swc4jParserTest {
+/**
+ * Manual demo (has a {@code main}, no {@code @Test}): prints the swc4j syntax tree of a small TSX snippet.
+ * Kept in the test sources so it is never part of the application jar.
+ */
+public class Swc4jParserDemo {
 
     public static void main(String[] args) throws Exception {
 

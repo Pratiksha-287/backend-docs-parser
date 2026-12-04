@@ -5,6 +5,7 @@ import org.example.sourcecodeanalyser.analyzer.GradleAnalyzer;
 import org.example.sourcecodeanalyser.analyzer.clientextension.ClientExtensionAnalyzer;
 import org.example.sourcecodeanalyser.analyzer.configuration.ConfigurationAnalyzer;
 import org.example.sourcecodeanalyser.analyzer.frontend.ModuleAnalyzer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.example.sourcecodeanalyser.discovery.ClientExtensionDiscovery;
 import org.example.sourcecodeanalyser.discovery.FragmentDiscovery;
 import org.example.sourcecodeanalyser.discovery.ModuleDiscovery;
@@ -17,6 +18,7 @@ import org.example.sourcecodeanalyser.model.clientextension.ClientExtensionInfo;
 import org.example.sourcecodeanalyser.model.clientextension.FrontendFileAnalysis;
 import org.example.sourcecodeanalyser.model.common.RepositoryInfo;
 import org.example.sourcecodeanalyser.model.configuration.ConfigurationFileAnalysis;
+import org.example.sourcecodeanalyser.model.liferay.LiferayAssets;
 import org.example.sourcecodeanalyser.model.frontend.FragmentHierarchy;
 import org.example.sourcecodeanalyser.model.frontend.ModuleAnalysis;
 import org.example.sourcecodeanalyser.model.module.GradleAnalysisResult;
@@ -57,6 +59,23 @@ public class RepositoryAnalysisService {
     private final ModuleAnalyzer moduleAnalyzer;
     private final FrontendModuleHintService frontendModuleHintService;
     private final JavaJsonCompactor javaJsonCompactor;
+
+    /**
+     * Optional collaborators set by Spring after construction, so the constructor stays as it was. When they are
+     * absent (for example in a test that builds the service by hand) the analysis simply skips those sections.
+     */
+    private LiferayAssetService liferayAssetService;
+    private TsConfigPathService tsConfigPathService;
+
+    @Autowired(required = false)
+    public void setLiferayAssetService(LiferayAssetService liferayAssetService) {
+        this.liferayAssetService = liferayAssetService;
+    }
+
+    @Autowired(required = false)
+    public void setTsConfigPathService(TsConfigPathService tsConfigPathService) {
+        this.tsConfigPathService = tsConfigPathService;
+    }
 
     public RepositoryAnalysisService(
             RepositoryScanService repositoryScanService,
@@ -168,11 +187,18 @@ public class RepositoryAnalysisService {
         List<FrontendFileAnalysis> publishedFrontendAnalysis =
                 FragmentDiscovery.withoutEmptyFragmentEntries(frontendAnalysis);
 
-        // 9. Analyze supported configuration files.
+        // 9. Analyze supported configuration files. A Language.properties that is described in
+        // liferayAssets.languageBundles (with all of its keys) is not repeated here.
+        LiferayAssets liferayAssets = liferayAssetService == null
+                ? null
+                : liferayAssetService.analyze(fileDiscovery);
         List<ConfigurationFileAnalysis> configurationFiles =
-                analyzeConfigurationFiles(
-                        fileDiscovery,
-                        normalizedRoot
+                ConfigurationFileDeduplicator.withoutLanguageBundleFiles(
+                        analyzeConfigurationFiles(
+                                fileDiscovery,
+                                normalizedRoot
+                        ),
+                        liferayAssets
                 );
 
         // 10. Derive frontend module architecture from analyzed files
@@ -200,7 +226,8 @@ public class RepositoryAnalysisService {
                 configurationFiles,
                 moduleAnalysis,
                 fragmentHierarchy
-        ).withClientExtensionPaths(clientExtensionPaths);
+        ).withClientExtensionPaths(clientExtensionPaths)
+                .withLiferayAssets(liferayAssets);
     }
 
     /**
@@ -326,7 +353,10 @@ public class RepositoryAnalysisService {
                         repositoryRoot,
                         fileDiscovery,
                         discoveredExtensions
-                )
+                ),
+                tsConfigPathService == null
+                        ? List.of()
+                        : tsConfigPathService.collect(fileDiscovery)
         );
     }
 

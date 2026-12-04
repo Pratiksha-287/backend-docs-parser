@@ -28,6 +28,7 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<swc4j.version>2.2.0</swc4j.version>
 	</properties>
 	<dependencies>
         <dependency>
@@ -54,6 +55,10 @@
             <scope>test</scope>
         </dependency>
 		<dependency>
+           <groupId>com.fasterxml.jackson.core</groupId>
+           <artifactId>jackson-databind</artifactId>
+        </dependency>
+		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
@@ -71,26 +76,13 @@
 			<scope>test</scope>
 		</dependency>
 
-		<!-- Source: https://mvnrepository.com/artifact/com.caoccao.javet/swc4j-windows-x86_64 -->
+		<!-- Core swc4j API. The native library for the current OS and CPU is added by the profiles at the end of this file. -->
 		<dependency>
 			<groupId>com.caoccao.javet</groupId>
 			<artifactId>swc4j</artifactId>
-			<version>2.2.0</version>
+			<version>${swc4j.version}</version>
 		</dependency>
 
-		<dependency>
-			<groupId>com.caoccao.javet</groupId>
-			<artifactId>swc4j-windows-x86_64</artifactId>
-			<version>2.2.0</version>
-			<scope>runtime</scope>
-		</dependency>
-
-		<dependency>
-			<groupId>com.caoccao.javet</groupId>
-			<artifactId>swc4j-linux-x86_64</artifactId>
-			<version>2.2.0</version>
-		</dependency>
- 
 		<dependency>
 			<groupId>org.antlr</groupId>
 			<artifactId>antlr4-runtime</artifactId>
@@ -102,16 +94,6 @@
 			<artifactId>snakeyaml</artifactId>
 			<version>2.4</version>
 		</dependency>
-		<dependency>
-			<groupId>org.testng</groupId>
-			<artifactId>testng</artifactId>
-			<version>RELEASE</version>
-			<scope>compile</scope>
-		</dependency>
-		<dependency>
-			<groupId>org.junit.jupiter</groupId>
-			<artifactId>junit-jupiter-api</artifactId>
-		</dependency>
 	</dependencies>
 
 	<build>
@@ -119,6 +101,23 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+			<plugin>
+				<groupId>org.antlr</groupId>
+				<artifactId>antlr4-maven-plugin</artifactId>
+				<version>4.13.2</version>
+				<executions>
+					<execution>
+						<id>antlr4</id>
+						<goals>
+							<goal>antlr4</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<visitor>false</visitor>
+					<listener>false</listener>
+				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -158,5 +157,114 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<!-- swc4j needs one native library per OS/CPU. Only the profile that matches the machine is activated, so the
+	     project builds and runs on Windows, Linux and macOS (also in CI). Override with -P swc4j-linux-x86_64 etc. -->
+	<profiles>
+		<profile>
+			<id>swc4j-windows-x86_64</id>
+			<activation>
+				<os>
+					<family>windows</family>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-windows-x86_64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+		<profile>
+			<id>swc4j-windows-arm64</id>
+			<activation>
+				<os>
+					<family>windows</family>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-windows-arm64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+		<profile>
+			<id>swc4j-linux-x86_64</id>
+			<activation>
+				<os>
+					<family>unix</family>
+					<name>Linux</name>
+					<arch>amd64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-linux-x86_64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+		<profile>
+			<id>swc4j-linux-arm64</id>
+			<activation>
+				<os>
+					<family>unix</family>
+					<name>Linux</name>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-linux-arm64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+		<profile>
+			<id>swc4j-macos-x86_64</id>
+			<activation>
+				<os>
+					<family>mac</family>
+					<arch>x86_64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-macos-x86_64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+		<profile>
+			<id>swc4j-macos-arm64</id>
+			<activation>
+				<os>
+					<family>mac</family>
+					<arch>aarch64</arch>
+				</os>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>com.caoccao.javet</groupId>
+					<artifactId>swc4j-macos-arm64</artifactId>
+					<version>${swc4j.version}</version>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+	</profiles>
 
 </project>

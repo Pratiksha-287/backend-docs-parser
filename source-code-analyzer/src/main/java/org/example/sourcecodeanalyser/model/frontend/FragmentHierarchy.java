@@ -21,6 +21,9 @@ import java.util.List;
  * @param hasLogic    {@code true} when the fragment's JavaScript has analyzable logic (functions, React, imports or
  *                    exports); absent means the fragment has no script logic and only markup/styles, so its
  *                    documentation must not list functions, props, hooks or API calls
+ * @param configuration settings of the fragment from its configuration.json (fragment nodes only); absent when the
+ *                    fragment has no configuration file. These are the options an administrator can set
+ * @param configurationError set only when the configuration file exists but could not be parsed (then {@code configuration} is absent)
  * @param children    sub-folders
  */
 @JsonInclude(
@@ -35,11 +38,13 @@ public record FragmentHierarchy(
         String type,
         List<String> files,
         boolean hasLogic,
+        List<FragmentConfigurationFieldSet> configuration,
+        String configurationError,
         List<FragmentHierarchy> children
 ) {
 
     /** Grouping folder. */
     public static FragmentHierarchy folder(String name, String path, List<FragmentHierarchy> children) {
-        return new FragmentHierarchy(name, path, false, null, null, null, false, children);
+        return new FragmentHierarchy(name, path, false, null, null, null, false, null, null, children);
     }
 }

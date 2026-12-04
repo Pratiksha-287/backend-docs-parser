@@ -5,6 +5,7 @@ import org.example.sourcecodeanalyser.dto.RepositoryScanRequest;
 import org.example.sourcecodeanalyser.model.RepositoryAnalysisResult;
 import org.example.sourcecodeanalyser.service.RepositoryAnalysisService;
 import org.example.sourcecodeanalyser.service.SplitJsonOutputService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -28,7 +29,7 @@ public class RepositoryScanController {
 
     @PostMapping("/scan")
     public Object analyzeRepository(
-            @RequestBody RepositoryScanRequest request)
+            @Valid @RequestBody RepositoryScanRequest request)
             throws IOException {
 
         Path repositoryPath = Path.of(request.getRepositoryPath());

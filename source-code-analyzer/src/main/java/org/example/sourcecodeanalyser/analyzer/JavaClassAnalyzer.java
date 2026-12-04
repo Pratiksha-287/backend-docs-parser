@@ -6,6 +6,7 @@ import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.body.*;
 
 import org.example.sourcecodeanalyser.model.JavaAnnotationInfo;
+import org.example.sourcecodeanalyser.model.JavaAnnotationValue;
 import org.example.sourcecodeanalyser.model.JavaClassInfo;
 import org.example.sourcecodeanalyser.model.JavaConstructorInfo;
 import org.example.sourcecodeanalyser.model.JavaDependencyInfo;
@@ -95,7 +96,7 @@ public class JavaClassAnalyzer {
                         .map(range -> range.end.line)
                         .orElse(0);
 
-                methods.add(new JavaMethodInfo(
+                JavaMethodInfo methodInfo = new JavaMethodInfo(
                         method.getNameAsString(),
                         method.getTypeAsString(),
                         parameters,
@@ -103,7 +104,11 @@ public class JavaClassAnalyzer {
                         methodModifiers,
                         methodStartLine,
                         methodEndLine
-                ));
+                );
+                methodInfo.setJavadoc(JavaSourceDocumentation.javadoc(method));
+                methodInfo.setJavadocTags(JavaSourceDocumentation.javadocTags(method));
+                methodInfo.setAnnotationAttributes(JavaSourceDocumentation.annotationAttributes(method));
+                methods.add(methodInfo);
             }
 
             List<JavaFieldInfo> fields = new ArrayList<>();
@@ -128,16 +133,25 @@ public class JavaClassAnalyzer {
                         .map(range -> range.end.line)
                         .orElse(0);
 
+                String fieldJavadoc = JavaSourceDocumentation.javadoc(field);
+                List<String> fieldJavadocTags = JavaSourceDocumentation.javadocTags(field);
+                List<JavaAnnotationValue> fieldAnnotationAttributes =
+                        JavaSourceDocumentation.annotationAttributes(field);
+
                 field.getVariables().forEach(variable -> {
 
-                    fields.add(new JavaFieldInfo(
+                    JavaFieldInfo fieldInfo = new JavaFieldInfo(
                             variable.getNameAsString(),
                             variable.getTypeAsString(),
                             fieldAnnotations,
                             fieldModifiers,
                             fieldStartLine,
                             fieldEndLine
-                    ));
+                    );
+                    fieldInfo.setJavadoc(fieldJavadoc);
+                    fieldInfo.setJavadocTags(fieldJavadocTags);
+                    fieldInfo.setAnnotationAttributes(fieldAnnotationAttributes);
+                    fields.add(fieldInfo);
                 });
             }
 
@@ -178,14 +192,18 @@ public class JavaClassAnalyzer {
                         .map(range -> range.end.line)
                         .orElse(0);
 
-                constructors.add(new JavaConstructorInfo(
+                JavaConstructorInfo constructorInfo = new JavaConstructorInfo(
                         constructor.getNameAsString(),
                         constructorParameters,
                         constructorAnnotations,
                         constructorModifiers,
                         constructorStartLine,
                         constructorEndLine
-                ));
+                );
+                constructorInfo.setJavadoc(JavaSourceDocumentation.javadoc(constructor));
+                constructorInfo.setJavadocTags(JavaSourceDocumentation.javadocTags(constructor));
+                constructorInfo.setAnnotationAttributes(JavaSourceDocumentation.annotationAttributes(constructor));
+                constructors.add(constructorInfo);
             }
 
             String extendedClass = null;
@@ -304,6 +322,9 @@ public class JavaClassAnalyzer {
                     annotationDetails,
                     sourceLocation
             );
+            classInfo.setJavadoc(JavaSourceDocumentation.javadoc(type));
+            classInfo.setJavadocTags(JavaSourceDocumentation.javadocTags(type));
+            classInfo.setAnnotationAttributes(JavaSourceDocumentation.annotationAttributes(type));
 
             classInfos.add(classInfo);
         }

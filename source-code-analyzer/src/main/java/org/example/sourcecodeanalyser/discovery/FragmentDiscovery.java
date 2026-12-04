@@ -105,6 +105,8 @@ public final class FragmentDiscovery {
         }
 
         String json = read(node.fragmentFolder.resolve(FRAGMENT_FILE));
+        FragmentConfigurationReader.Result configuration =
+                FragmentConfigurationReader.read(node.fragmentFolder, stringValue(json, "configurationPath"));
         return new FragmentHierarchy(
                 node.name,
                 node.path,
@@ -113,6 +115,8 @@ public final class FragmentDiscovery {
                 stringValue(json, "type"),
                 fileNames(node.fragmentFolder),
                 hasLogic(node.path, frontendAnalysis),
+                configuration == null ? null : configuration.fieldSets(),
+                configuration == null ? null : configuration.error(),
                 children);
     }
 

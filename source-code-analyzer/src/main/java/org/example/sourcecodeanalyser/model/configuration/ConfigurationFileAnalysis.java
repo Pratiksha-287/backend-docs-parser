@@ -1,6 +1,9 @@
 
 package org.example.sourcecodeanalyser.model.configuration;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.List;
 
 public class ConfigurationFileAnalysis {
@@ -66,7 +69,34 @@ public class ConfigurationFileAnalysis {
         return fileType;
     }
 
-    public List<String> getKeys() {
+    /**
+     * All keys of the file, in file order. Always available in code. Deliberately not a bean getter, so it is not
+     * serialized by itself; see {@link #getKeysIfNotInDetails()} for what the JSON contains.
+     */
+    public List<String> keys() {
+        return keys;
+    }
+
+    /**
+     * JSON property {@code keys}. {@code keyDetails} already holds one entry per key in the same order
+     * ({@code keyDetails[].name}), so repeating the names would only make the output larger. The plain list is
+     * therefore written only when {@code keyDetails} does not name exactly these keys.
+     */
+    @JsonProperty("keys")
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public List<String> getKeysIfNotInDetails() {
+        if (keys.size() == keyDetails.size()) {
+            boolean sameNames = true;
+            for (int i = 0; i < keys.size(); i++) {
+                if (!keys.get(i).equals(keyDetails.get(i).getName())) {
+                    sameNames = false;
+                    break;
+                }
+            }
+            if (sameNames) {
+                return null;
+            }
+        }
         return keys;
     }
 

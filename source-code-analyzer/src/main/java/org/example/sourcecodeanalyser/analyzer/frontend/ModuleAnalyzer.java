@@ -60,6 +60,17 @@ public class ModuleAnalyzer {
     private static final int MAX_REEXPORT_DEPTH = 4;
 
     public List<ModuleAnalysis> analyze(List<SourceSet> sets, List<RootHint> hints) {
+        return analyze(sets, hints, List.of());
+    }
+
+    /**
+     * Same analysis, additionally resolving imports through tsconfig/jsconfig path aliases. An import is only
+     * treated as an alias when a real analyzed file matches; everything else behaves as before.
+     */
+    public List<ModuleAnalysis> analyze(
+            List<SourceSet> sets,
+            List<RootHint> hints,
+            List<TsConfigPathResolver.PathConfig> pathConfigs) {
 
         Map<String, FrontendFileAnalysis> files = new LinkedHashMap<>();
 
@@ -107,7 +118,7 @@ public class ModuleAnalyzer {
             filesByModule.computeIfAbsent(module, key -> new ArrayList<>()).add(path);
         }
 
-        Resolver resolver = new Resolver(files, moduleOfFile);
+        Resolver resolver = new Resolver(files, moduleOfFile, pathConfigs == null ? List.of() : pathConfigs);
 
         List<ModuleAnalysis> result = new ArrayList<>();
 
@@ -630,12 +641,23 @@ public class ModuleAnalyzer {
 
         final Map<String, String> moduleOfFile;
 
+        private final List<TsConfigPathResolver.PathConfig> pathConfigs;
+
         Resolver(
                 Map<String, FrontendFileAnalysis> files,
                 Map<String, String> moduleOfFile
         ) {
+            this(files, moduleOfFile, List.of());
+        }
+
+        Resolver(
+                Map<String, FrontendFileAnalysis> files,
+                Map<String, String> moduleOfFile,
+                List<TsConfigPathResolver.PathConfig> pathConfigs
+        ) {
             this.files = files;
             this.moduleOfFile = moduleOfFile;
+            this.pathConfigs = pathConfigs;
         }
 
         Resolution resolve(
@@ -665,6 +687,15 @@ public class ModuleAnalyzer {
                         null,
                         null
                 );
+            }
+
+            // tsconfig/jsconfig path aliases: only when an analyzed file really matches.
+            for (String candidate : TsConfigPathResolver.candidates(pathConfigs, fromPath, specifier)) {
+                String found = resolveFile(candidate);
+
+                if (found != null) {
+                    return new Resolution(ResolutionKind.INTERNAL, found, null);
+                }
             }
 
             // Path aliases cannot be resolved without bundler/tsconfig knowledge.
